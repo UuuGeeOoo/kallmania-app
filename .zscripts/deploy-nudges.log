@@ -1,0 +1,10 @@
+# Deploy nudge log
+# This file is appended whenever a nudge commit is needed to re-trigger the
+# platform's auto-deploy cycle (publishing is automatic from GitHub main;
+# there is no manual deploy button).
+# 2026-12-23T00:00Z round: cc15386 (direct-db-host fix, Task 63) sat on main
+# far beyond one 30-60 min cycle with production still serving the old
+# pooler-based build (wrong-password login 500 P1001). This commit re-triggers
+# the pipeline. Acceptance probe: POST /api/auth wrong-password must return
+# 401, not 500.
+2026-12-23 deploy-nudge: re-trigger pipeline for cc15386 (Task 63 direct-host fix)
