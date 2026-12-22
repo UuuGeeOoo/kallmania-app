@@ -164,6 +164,21 @@ if [ -d "public" ]; then
     cp -r public "$BUILD_DIR/next-service-dist/"
 fi
 
+# 部署包 .env 终审（2026-11-11 登录 500 复盘）：FC 运行时连不上 Supabase session
+# pooler（aws-0-eu-west-1.pooler.supabase.com:5432，登录页 Prisma P1001），必须使用
+# 直连主机 db.heybhtesxvhuktuhvfyd.supabase.co。工作区 .env 可能因沙箱回收处于任意
+# 状态，因此打包阶段不再信任它：从 src/lib/db.ts 的 KALLMANIA_FALLBACK_DATABASE_URL
+# 提取生产级 DATABASE_URL（单一事实来源，凭据只存在 db.ts 一处），直接写定为部署包
+# 的 .env。这样无论工作区 env 如何漂移，部署出去的包永远带正确的云端 URL；
+# 即使运行时 env 全部丢失，db.ts 守卫也会纠正到同一个 URL。
+PROD_DB_URL="$(grep -oE "postgresql://[^']+" "$NEXTJS_PROJECT_DIR/src/lib/db.ts" | head -1 || true)"
+if [ -n "$PROD_DB_URL" ] && [ -d "$BUILD_DIR/next-service-dist" ]; then
+    printf 'DATABASE_URL=%s\n' "$PROD_DB_URL" > "$BUILD_DIR/next-service-dist/.env"
+    echo "  - 部署包 .env 已固化为 db.ts 生产 URL（host: $(printf '%s' "$PROD_DB_URL" | sed -E 's|.*@([^:/@]+)[:/].*|\1|')）"
+else
+    echo "  ⚠️  未能从 src/lib/db.ts 提取生产 DATABASE_URL，部署包沿用 standalone 追踪到的 .env"
+fi
+
 # Python 不继承 workspace-agent 的 /home/z/.venv。若项目包含 Python 源码或
 # 依赖清单，在构建期将生产依赖固化到产物，并保持 Python 源码的项目相对路径。
 PROJECT_DIR="$NEXTJS_PROJECT_DIR" BUILD_DIR="$BUILD_DIR" \

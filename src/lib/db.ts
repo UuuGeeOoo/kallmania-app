@@ -20,10 +20,20 @@ import { PrismaClient } from '@prisma/client'
 //      (private repo) so the app self-heals even when every env source is lost.
 //      If the Supabase credentials ever rotate, update .env first; this constant
 //      is only used when no valid URL can be found anywhere else.
+//
+// Host choice (2026-11-11): the constant uses the DIRECT db host
+// (db.heybhtesxvhuktuhvfyd.supabase.co), NOT the session pooler
+// (aws-0-eu-west-1.pooler.supabase.com). The pooler is a sandbox-friendly
+// workaround (sandbox has no IPv6, direct is IPv6-only there), but the FC
+// production runtime could NOT reach the pooler — every login 500'd with
+// Prisma P1001 "Can't reach database server at aws-0-eu-west-1.pooler..."
+// and the pooler also proved flaky from the sandbox the same day. The direct
+// host is what the FC runtime reaches. Sandbox-side admin tooling (prisma db
+// push, inspect scripts) should pass the pooler URL explicitly when needed.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const KALLMANIA_FALLBACK_DATABASE_URL =
-  'postgresql://postgres.heybhtesxvhuktuhvfyd:w8jKp6PJ%25E6w_Wv@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require&sslaccept=accept_invalid_certs&connection_limit=5&pool_timeout=20'
+  'postgresql://postgres:w8jKp6PJ%25E6w_Wv@db.heybhtesxvhuktuhvfyd.supabase.co:5432/postgres?sslmode=require&sslaccept=accept_invalid_certs&connection_limit=5&pool_timeout=20'
 
 function ensureDatabaseUrl(): void {
   const current = process.env.DATABASE_URL || ''

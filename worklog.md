@@ -1321,3 +1321,29 @@ Kallmania HTML, /api/auth up, wrong-password login → 401 (DB+bcrypt roundtrip)
 login, admin list (28 real users), permanent user delete via the Task-60 cascade path, row
 gone from DB. Pushed so the platform's next auto-deploy cycle picks up the hardened
 pipeline; production polled until green.
+
+## Task 63 — production login P1001: deployed app pointed at the Supabase pooler FC cannot reach; runtime DB switched to the direct db host (2026-12-22)
+
+The platform eventually deployed 4bbb7b1 (login page renders), but every login 500'd with
+Prisma P1001 "Can't reach database server at aws-0-eu-west-1.pooler.supabase.com:5432".
+Root cause: the session-pooler URL was a sandbox-only workaround (this sandbox has no IPv6,
+and the direct db host is IPv6-only from it), and the workaround leaked into the deploy
+package. The FC runtime cannot reach the pooler. Fix, per the direct connection string
+supplied for the project: the runtime DATABASE_URL now targets
+db.heybhtesxvhuktuhvfyd.supabase.co:5432 (user postgres, same password, percent-encoded as
+%25 in the URL). Two layers changed: (1) db.ts KALLMANIA_FALLBACK_DATABASE_URL — the last-
+resort runtime constant — now the direct host; (2) .zscripts/build.sh no longer trusts the
+workspace .env at package time: it extracts the production URL from src/lib/db.ts (single
+source of truth, credentials live in exactly one committed place) and writes it as the
+packaged next-service-dist/.env, so the deployed artifact carries the correct host no
+matter how the workspace env drifts. Workspace .env/.env.local set to the direct URL too.
+
+Verification constrained by the network: on this same day the sandbox lost reachability to
+EVERY Supabase Postgres endpoint (pooler :5432/:6543 over IPv4 now fails though it worked
+an hour earlier — flaky; direct is IPv6-only, permanently unreachable here), so DB-backed
+e2e could not run locally. Verified everything verifiable: full pipeline green, 36MB
+package, packaged .env = direct host, packaged dist boots 200 under both node and bun, and
+the in-sandbox login probe fails with P1001 naming the DIRECT host — the expected
+sandbox-only failure mode, proving the app now targets the host FC reaches. Production
+verdict post-deploy: POST /api/auth wrong-password must return 401 (DB roundtrip) instead
+of the P1001 500.
